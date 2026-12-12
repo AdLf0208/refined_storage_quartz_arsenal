@@ -32,6 +32,9 @@ Status: **0.2.0 is the SDK package; its content slice was verified in-game at
 textures, 18 locales and one recipe. Everything else is the gap list below, not a
 claim. The 0.2.0 package has **no in-game run** — `horizon-launcher` is not
 installed here, so no game carrying a native `.hmod` can be built (gap 10).
+**0.2.1 is the re-cut at pin `11cd443`** (see
+[Recut to pin 11cd443](#recut-to-pin-11cd443-021-2026-12-12)): that package has
+a launcher-built in-game run, gap 10 is closed for 0.2.1, and gaps 1-9 stay open.
 
 ## What this mod actually is (the first brief got it wrong)
 
@@ -127,11 +130,15 @@ test-only census.
    (`horizon-mods/src/manifest.rs` is `deny_unknown_fields`), so provenance lives
    in `ports/_shared/carry-work/refinedstorage_quartz_arsenal/SOURCE.md` and in
    `LICENSE-NOTICE.md` (inside the package).
-10. **No in-game run of the 0.2.0 package.** A native `.hmod` is loaded by a game the
+10. ~~**No in-game run of the 0.2.0 package.**~~ **Closed for 0.2.1 at pin
+    `11cd443`.** Historical text: a native `.hmod` is loaded by a game the
     launcher built (`horizon-launcher native-build … --trust-native-code`), and the
-    launcher is **not installed** in this environment. The 0.1.0 runs below stand as
-    the behaviour's evidence; the packaging changed, not the content (29/29 carried
-    files byte-identical), and nothing here claims otherwise.
+    launcher was **not installed** in this environment at `0b14f8a`. The 0.1.0 runs
+    below stand as that version's evidence; the packaging changed, not the content
+    (29/29 carried files byte-identical), and nothing here claims otherwise for
+    0.2.0. For 0.2.1 the launcher-built game ran in full: default, counterfactual
+    and `SELFTEST=1` legs at `11cd443`, evidence in
+    `../_shared/evidence/refinedstorage_quartz_arsenal/repin-11cd443/`.
 
 ## Migration to the SDK format (0.2.0, 2026-11-18)
 
@@ -250,6 +257,161 @@ byte-identity is the rule, and the divergence is recorded here.
 > open, exactly as listed in the gaps. Not run in a game — `horizon-launcher` is not installed
 > here.
 
+## Recut to pin 11cd443 (0.2.1, 2026-12-12)
+
+Old-pin (`0b14f8a`) package and evidence above are **historical**: that pin's
+SDK assets answer 404, so 0.2.0 could not be rebuilt. This recut re-pins to
+Horizon `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0` (mixins unchanged, `api = "0.2"`,
+`package_format` 6, game 26.3; the move is strictly additive) and gives the
+package its first in-game run at a launcher-capable pin. No publishing in
+this slice: the orchestrator appends 0.2.1 as an Update to this mod's entry.
+
+- **Dry-run first:** `ports/tools/repin-port.sh refinedstorage_quartz_arsenal
+  --bump patch` (`repin-11cd443/repin-dry-run.log`, EXIT:0). Read diff: only
+  `version = "0.2.0"` to `"0.2.1"` and `[native] horizon`
+  `0b14f8acfd97fa2c750e42795249dcc981178ca4` to
+  `11cd4438f756aa5ed1fb90802dfde0cf7a9e38be`; mixins unchanged. No divergent
+  diff, so `--apply` was run (`repin-apply.log`, EXIT:0), which also staged
+  `.horizon/sdk` at sdk `11cd443`.
+- **Byte-identical runtime:** `src/runtime.rs` SHA-256 before and after is
+  `0aa2460a00ce93577c337b7e5b77ccdd96f7d92ccb97aadc9fd313284c5ee56d`
+  (`sha-before.txt`, `sha-after.txt`), and the same bytes are packed in the
+  package (`verify-sdk-package.log`: runtime byte-identical, packed
+  `0aa2460a00ce`).
+- **Functional version pins moved with the bump** (no behaviour, no glue
+  change): `Cargo.toml` version to `0.2.1`, the `src/lib.rs` package test's
+  expected manifest version to `0.2.1`, and `tools/check_content.py`'s
+  manifest version pin to `0.2.1`. Those three pins are what the bump itself
+  invalidates; nothing else in `src/` or the carried tree changed. No TDD-red
+  fix was forced; there is no new port defect to record in this recut.
+- **Scoping:** every slot step ran with `BUILD_LOCAL=1` (scoped to this
+  port's ladder and e2e legs). The first test attempt without it was
+  remote-forwarded and exited 1 with `cd: ports/refinedstorage_quartz_arsenal:
+  No such file or directory` on the remote runner; the local rerun is the
+  logged `sdk-test.log`. `HORIZON_SDK_BASE` (absolute
+  `ports/_shared/sdk/11cd443/channel`) was scoped per-command to the `check`
+  and `fits` steps only, inside their `bash -c` wrappers; it was not set for
+  unit, fmt, clippy, build or e2e. The launcher build is the precedent's
+  scoped local step (the launcher compiles the mod and exports under
+  `~/.cache/horizon-e2e`); its first attempt hit the global launcher lock
+  held by another agent's `native-build` (EXIT:10,
+  `launcher-build-lock-attempt.log`), succeeded on retry after that PID
+  exited (`launcher-build.log`, EXIT:0).
+
+### Ladder at 11cd443 (all through build-slot, logs in `repin-11cd443/`)
+
+| Step | Exit | Evidence |
+|---|---|---|
+| `cargo test --offline` | 0 | `sdk-test.log`: 13 passed, 0 failed (10 runtime, 3 package) |
+| `cargo fmt --check` (not `--all`, never bare `fmt`) | 0 | `fmt.log`: empty diff |
+| `cargo clippy --all-targets --offline -- -D warnings` | 0 | `clippy.log`: 0 warnings |
+| `rm -f Cargo.lock && cargo horizon-mod build` x2 | 0, 0 | `sdk-build.log`, `sdk-build-second.log`: byte-identical (`CMP-IDENTICAL` in the second log) |
+| `cargo horizon-mod check` (+ `--json`) | 0 | `sdk-check.log`: `refinedstorage_quartz_arsenal 0.2.1 (native-mod, format native-1/11cd4438.../e59da909..., for 26.3)`, CHECK_EXIT:0, JSON ok:true |
+| `cargo horizon-mod fits ... --build 11cd4438...` | 0 | `sdk-fits.log`: `11cd443  made for`, FITS_EXIT:0 |
+| `verify-sdk-package.py refinedstorage_quartz_arsenal` | 0 | `verify-sdk-package.log`: 1/1 verified, all checks ok, 37 entries, no packed Cargo.lock |
+| `python3 tools/check_content.py` | 0 | `content-check.log`: PASS, 2 items, 4 models, 2 textures, 18 locales, 1 recipe |
+| `python3 tools/gen_content.py --check` | 0 | `gen-check.log`: 29 files, 0 stale, 0 extra |
+
+Package: `refinedstorage_quartz_arsenal.hmod` in the port root, **29,797 B**,
+SHA-256 `8c5d33745d804d2caa399786caf907e92cb683590b39b5e225cb2c3acbb1d7ba`,
+37 entries (`sdk-entries.log`). Publishable: yes, as an Update of the entry
+this campaign already owns, subject to maintainer approval (MIT, rank 0).
+
+### In-game proof at 11cd443 (launcher-built game)
+
+`ports/tools/launcher-game.sh build refinedstorage_quartz_arsenal` produced
+`native-11cd443-b16c0401c7e4` (0.2.1 on nightly-2026-12-06-11cd443), exported
+to `~/.cache/horizon-e2e/11cd443/refinedstorage_quartz_arsenal` with the
+unmodded control at `.../11cd443/control/horizon-client`. Each leg ran via
+`BUILD_LOCAL=1 build-slot.sh run --step e2e` on that exported pair. The run
+is headless: there is **no rendered frame to inspect**, so no visual claim is
+made; every assertion below is a parsed `ctl inventory` or `ctl give` value
+quoted in the logs.
+
+- **Default (packaged `.hmod` load leg, `e2e-default.log`) PASS + EXIT:0:**
+  `give ...:wireless_crafting_grid -> inventory count 1`;
+  `give ...:creative_wireless_crafting_grid -> inventory count 1`;
+  `three grids: total=3 slots-of-one=3 slots-of-two=0` (the `/give 2` stack
+  shape: 1+1, never a stack of 2);
+  `give ...:quartz_pickaxe -> refused, inventory count 0` (absent sibling);
+  `minecraft:stick still gives in the same world` (differential).
+- **Unmodded control (`e2e-counterfactual.log`) PASS + EXIT:0:**
+  `vanilla minecraft:stick = 1`;
+  both grid ids `refused, inventory count 0` on the control game. The
+  differential is live in the same world.
+- **Selftest (`e2e-selftest.log`) FAIL + EXIT:1**, as required:
+  `FAIL: SELFTEST: read singles=3 doubles=0 where the deliberately wrong
+  assertion wanted one slot of 2`.
+- **Gap 1 recipe:** no crafting assertion is made in this recut and none is
+  claimed. The e2e transcript contains no recipe observation (the shaped
+  recipe was not crafted), so loader behaviour for the recipe was **not
+  observed** in game at `11cd443`; gap 1 and gap 2 stay open exactly as
+  written below, on the existing unit-test pinning of the two unresolved
+  tags and two parent items.
+
+### Gaps after the recut
+
+Gaps 1-9 stay open, unclaimed and verbatim in the Gaps section above:
+(1) recipe cannot match / dropped at loader, (2) parent ingredients do not
+exist here yet, (3) no behaviour (right-click, menu, FE buffer, network
+binding, keybind, config knobs, model switch), (4) no creative tab,
+(5) stack size 1 inference (pinned in game above, still an inference about
+upstream's item class), (6) lang carried, not rendered-asserted,
+(7) `text.autoconfig.*` keys inert, (8) no texture/model animation or tint,
+(9) `ported-from` is not a manifest field. **Gap 10 is closed for 0.2.1** by
+the launcher-built legs above; it remains true of the historical 0.2.0
+package, which has no in-game run.
+
+### Changelog (0.2.1)
+
+> Re-cut at pin 11cd4438f756aa5ed1fb90802dfde0cf7a9e38be (mixins
+> e59da9094f0c2fdda6c627fe9eff22dec6a906f0, api 0.2): manifest, Cargo and
+> the version pins that enforce them move to 0.2.1, and the horizon pin moves
+> from the retired 0b14f8ac pin whose SDK assets answer 404. No behaviour or
+> content change: src/runtime.rs is byte-identical (SHA-256
+> 0aa2460a00ce93577c337b7e5b77ccdd96f7d92ccb97aadc9fd313284c5ee56d, packed and
+> on disk) and the carried tree is unchanged (29 files). What is new is
+> proof at this pin on a launcher-built game: both grids give (1 each, and
+> /give 2 lands as two stacks of one), an absent sibling id is refused while
+> vanilla stick gives, the unmodded control refuses both ids, and
+> SELFTEST=1 inverts to FAIL. The recipe and all grid behaviour remain open
+> gaps exactly as recorded; nothing is claimed for them.
+
+## Next slice
+
+**Family:** the behaviour slice behind the parent surface (gap 3 line:
+"No behaviour: right-click, the crafting menu, the FE buffer
+(`item_energy_buffer`), the network binding, the key binding
+(`open_wireless_crafting_grid`), the energy/crafting config knobs and the
+`active`/`inactive` model switch are all open"), gated on the parent
+`refinedstorage` port first shipping its crafting surface. This fits the
+recorded `content`/`logic` tier's agent-port shape and does not exceed it:
+the data half already exists, so the slice adds only hooks and glue.
+
+**Gate before any code:** grep the parent port and the `11cd443` SDK for the
+exact surface this slice binds to: `refinedstorage:quartz_enriched_iron`,
+`refinedstorage:advanced_processor`, the `#refinedstorage:crafting_grids`
+tag membership, a crafting-grid menu/screen id, the
+`refinedstorage:network_bound` item property, and `item_energy_buffer`.
+If any name is missing, stop with `blocked(<symbol>)` naming it: a stopped
+report is the complete result, an inert grid is not. This gate check is
+also what would close gaps 1 and 2 (the recipe's tags and parent items)
+instead of re-recording them.
+
+**In-game assertion that would prove it** (once the gate passes): on the
+launcher-built game, `ctl give
+refinedstorage_quartz_arsenal:wireless_crafting_grid 1` then `ctl wait 1`
+must read inventory count 1 for that id; using the held grid must open the
+parent crafting surface, read back as the parsed `ctl screen` menu/screen
+id the parent port names (asserted equal, not merely present); and the
+stack's energy component, read through the same parsed inventory value the
+assert uses, must start at the upstream default and change by the asserted
+amount after the parent network charges it. The counterfactual is the
+present 0.2.1 package (no hook): the same use must open nothing. Also craft
+the carried shaped recipe the way it declares and assert output id/count
+plus ingredient consumption, or record it `blocked(<gap>)`.
+
 ## Files (0.2.0 — the SDK package)
 
 ```
@@ -290,7 +452,7 @@ The retired 0.1.0 tree (`mixins/`, `content/`, `.hnmod`, `compatibility.json`,
 - **`ctl inventory` has no `slots` key** (`hotbar` + `main` + `armor` +
   `offhand` + `counts`); `slots` belongs to `ctl screen` with the inventory open.
 
-Skills: superpowers/using-superpowers, brainstorming, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices, rust-port
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
 
 ## Verification (0.2.0 — the SDK package)
 

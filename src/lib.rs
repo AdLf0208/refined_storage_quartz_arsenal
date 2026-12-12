@@ -62,7 +62,7 @@ mod package {
             Some("refinedstorage_quartz_arsenal"),
             "the id is the resource namespace the carried tree is named after"
         );
-        assert_eq!(value(&text, "version").as_deref(), Some("0.2.0"));
+        assert_eq!(value(&text, "version").as_deref(), Some("0.2.1"));
         assert_eq!(value(&text, "api").as_deref(), Some("0.2"));
         // The installation side, not a hook's: the items are data both halves read.
         assert_eq!(value(&text, "side").as_deref(), Some("both"));
