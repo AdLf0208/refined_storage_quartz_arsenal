@@ -35,6 +35,11 @@ installed here, so no game carrying a native `.hmod` can be built (gap 10).
 **0.2.1 is the re-cut at pin `11cd443`** (see
 [Recut to pin 11cd443](#recut-to-pin-11cd443-021-2026-12-12)): that package has
 a launcher-built in-game run, gap 10 is closed for 0.2.1, and gaps 1-9 stay open.
+The 2026-12-12 behaviour gate at the same pin (below) closed gap 2 via the
+parent, left gaps 1 and 3 `blocked(...)` per symbol, and made no new version.
+**0.2.2 is the re-cut at pin `7ec3f5b`** (the 2026-12-17 top-up section near
+the end of the gate record): the same content and behaviour, proved hosted,
+gaps unchanged.
 
 ## What this mod actually is (the first brief got it wrong)
 
@@ -99,19 +104,29 @@ test-only census.
 
 ## Gaps (next slices)
 
-1. **The recipe cannot match.** It names `#c:ender_pearls` and
-   `#refinedstorage:crafting_grids`; 26.3 ships no `c:` tags and this pack has no
-   `refinedstorage:crafting_grids`. An unresolved **tag** makes the ingredient
-   empty and `Ingredient::parse` returns `None`, so the loader **drops the
-   shaped recipe entirely** (`crafting.rs`) — it is not merely unmatchable.
-2. **The parent ingredients do not exist here yet**: `refinedstorage:quartz_enriched_iron`
-   and `refinedstorage:advanced_processor` are parent-port gap 3 (the parent's
-   item chain is not ported; its items come from creative). Even with both tags,
-   the recipe would need those two items.
-3. **No behaviour**: right-click, the crafting menu, the FE buffer
-   (`item_energy_buffer`), the network binding, the key binding
+1. **The recipe cannot match — `blocked(#refinedstorage:crafting_grids)`**
+   (behaviour-gate verdict, 2026-12-12; see the gate section below). It names
+   `#c:ender_pearls` and `#refinedstorage:crafting_grids`. The parent now
+   declares `#c:ender_pearls`, but no package declares
+   `#refinedstorage:crafting_grids` (the parent declares the distinct
+   `#refinedstorage:grids`, whose only member is the storage `grid`). An
+   unresolved **tag** makes the ingredient empty and `Ingredient::parse`
+   returns `None`, so the loader **drops the shaped recipe entirely**
+   (`crafting.rs`) — it is not merely unmatchable.
+2. **The parent ingredients now exist — this gap is closed by the parent.**
+   `refinedstorage:quartz_enriched_iron` and
+   `refinedstorage:advanced_processor` are declared, packaged and crafted in
+   the parent port at pin `11cd443` (gate evidence below); the older text
+   calling them parent gap 3 is superseded. The recipe still cannot match
+   until gap 1's tag exists, because the `G` slot has no ingredient.
+3. **No behaviour — `blocked(crafting-grid menu id)`,
+   `blocked(network_bound)`** (behaviour-gate verdict, 2026-12-12): right-click,
+   the crafting menu, the network binding, the key binding
    (`open_wireless_crafting_grid`), the energy/crafting config knobs and the
-   `active`/`inactive` model switch are all open.
+   `active`/`inactive` model switch are all open. The SDK item-energy
+   fingerprint exists (`capability:horizon:item_energy`), but there is no
+   parent crafting-grid menu, binding property or crafting surface to bind
+   the use to, so no behaviour was scaffolded.
 4. **No creative tab.** Upstream's `CreativeModeTabItems` adds the items to a tab
    (its own or Refined Storage's); which one is not observable from the jar's
    data and the parent port declares no tab, so nothing was invented. Both items
@@ -378,6 +393,183 @@ package, which has no in-game run.
 > SELFTEST=1 inverts to FAIL. The recipe and all grid behaviour remain open
 > gaps exactly as recorded; nothing is claimed for them.
 
+## Behaviour gate at pin 11cd443 (audit-only, 2026-12-12) — no new version
+
+Gate first, before any code, on the parent `refinedstorage` port (0.2.22,
+read-only) and the SDK `surface.json` at pin
+`11cd4438f756aa5ed1fb90802dfde0cf7a9e38be` + mixins
+`e59da9094f0c2fdda6c627fe9eff22dec6a906f0`. Full grep:
+`ports/_shared/evidence/refinedstorage_quartz_arsenal/behaviourgate/gate-grep.log`
+(parent tree excluding `target/`, parent packaged `.hmod` entries and text,
+and the SDK surface). Per-symbol verdicts:
+
+| Symbol | Verdict | Evidence |
+|---|---|---|
+| `refinedstorage:quartz_enriched_iron` | **present (parent)** | `ports/refinedstorage/data/refinedstorage/horizon/item/quartz_enriched_iron.json` (`minecraft:paper` template); `assets/refinedstorage/items/quartz_enriched_iron.json:3`; `lang/en_us.json:50`; `recipe/quartz_enriched_iron.json:12`; parent `.hmod` entries include the item declaration and recipe; parent green e2e `e2e-recut-11cd443-green.log:548-550` crafts it x4. Absent from SDK `surface.json` (0 hits), as expected for a mod id. |
+| `refinedstorage:advanced_processor` | **present (parent)** | `data/refinedstorage/horizon/item/advanced_processor.json`; `assets/.../items/advanced_processor.json:3`; `lang/en_us.json:30`; `recipe/advanced_processor.json:7` result id and `:3` raw ingredient; parent `.hmod` entries include both files. SDK surface 0 hits (mod id). |
+| `#refinedstorage:crafting_grids` | **absent — `blocked(#refinedstorage:crafting_grids)`** | 0 hits in parent tree, parent `.hmod` and SDK surface. Parent `data/refinedstorage/tags/item/` has `grids.json` (`values: ["refinedstorage:grid"]`) and no `crafting_grids.json`. `grids` is a different tag (storage grid only). Recipe part blocked. |
+| crafting-grid menu id | **absent — `blocked(crafting-grid menu id)`** | 0 hits for `crafting_grid` in parent `src/`, `data/` and `assets/`. Parent menus are the storage grid `minecraft:generic_9x6` (`support.rs:124`, `:399`) and the wireless storage grid opened with `host.open_menu` at `support.rs:1471-1477` (no crafting slots, no menu type id). SDK generic mechanisms exist (`PlayerRef::open_station` / `open_mod_menu`, `surface.json:98004`, `:98019-98022`; `MenuSlotKind.CraftingGrid`, `:152551`) but the parent names no crafting-grid menu/screen id to assert against, and there is no parent crafting surface or mod-to-mod network API. Behaviour part blocked; scaffolding a vanilla station opener here would fake the parent surface. |
+| `refinedstorage:network_bound` | **absent — `blocked(network_bound)`** | Exact string: 0 hits in parent `src/`/`data/`/`assets/`/`.hmod` and 0 in SDK surface. Parent binding for its own wireless grid is the component `refinedstorage:network_location` (`support.rs:110`), not exposed to this addon. Parent `notes.md:1119` names upstream `refinedstorage:network_bound_active` as unregistered; parent `src/` has 0 `item_model_property` hits. SDK hooks exist generically (`hook:item_model_property`, `surface.json:23888`; register hooks `:44977`, `:45086`) — mechanism present, parent property/component absent. |
+| `item_energy_buffer` | **exact string absent; SDK fingerprint present** | 0 hits for `item_energy_buffer` in SDK surface and parent `src/` (parent `notes.md:1988` is historical slice-8 prose, superseded by slice 9). SDK: `capability:horizon:item_energy` (`surface.json:199546`, constant `ITEM_ENERGY` `:199550`), `trait:EnergyHandler` (`:61130`) and `ItemComponentEnergy` (`:89712`). Parent registers it only for `refinedstorage:wireless_grid` (`support.rs:355`, `GridBattery` `:1202-1232`, 1000 FE / 5 FE costs in `runtime.rs:2054-2061`). Not a standalone blocker, but it cannot rescue the blocked menu/binding parts. |
+
+Context found while gating: `#c:ender_pearls` (the recipe's `P` slot) is
+declared by the parent at `data/c/tags/item/ender_pearls.json`
+(`minecraft:ender_pearl`), so that half of gap 1 is resolved when the parent
+is co-loaded; the census in `src/runtime.rs:88-94` still lists both tags as
+unresolved and is byte-identical by campaign rule, so the discrepancy is
+recorded here rather than edited away.
+
+**Result: audit-only complete, no version bump.** The recipe part is
+`blocked(#refinedstorage:crafting_grids)`; the behaviour part is
+`blocked(crafting-grid menu id)` and `blocked(network_bound)`. No parent
+items, tags, menus or properties were scaffolded inside this port. The
+0.2.1 package is unchanged and its legs were re-run green at this pin
+(evidence in `behaviourgate/`): 13 unit tests, clippy `-D warnings`, fmt,
+build x2 byte-identical (`CMP-IDENTICAL-TO-021-BEFORE`, sha256
+`8c5d33745d804d2caa399786caf907e92cb683590b39b5e225cb2c3acbb1d7ba`, 29,797 B),
+`check`/`fits`, `verify-sdk-package`, content and gen checks, and the three
+headless launcher-game legs (default PASS + EXIT:0, counterfactual PASS +
+EXIT:0, SELFTEST FAIL + EXIT:1). No rendered frame was produced, so no
+visual claim is made. Publishable: **yes for the unchanged 0.2.1** (already
+re-cut and on PR #2015 per the brief); this slice publishes nothing.
+
+## Behaviour re-gate at pin 7ec3f5b (audit-only, 2026-12-15) — no new version
+
+Gate first (`../_shared/evidence/refinedstorage_quartz_arsenal/nextslice-7ec3f5b/gate.log`,
+tail `## Next slice` quoted verbatim there before any edit) on the parent
+`refinedstorage` port (0.2.23, pin `11cd443`, read-only) and the SDK
+`surface.json` at campaign pin
+`7ec3f5b46c2cd06bff377e8080bffef3e7edff19`. Re-run gates quoted:
+`licence-gate.py` exit 0 (MIT, dispatchable); `dispatch-gate.py` exit 0
+(OURS on main — publish an Update, never an Add); `precheck-mod.py` exit 3
+(already ported, continuation only). Manifest re-measured: 0.2.1 at
+`11cd4438…`; no recut-first (the next slice is behaviour behind the parent
+surface, and no incompatibility of the 0.2.1 package itself was proved —
+its `11cd443` SDK answers HTTP 200 at `dl.playhorizon.dev`), so per the
+brief this is an audit-close keeping v0.2.1, with no bump to 0.2.2.
+
+Jar inventory re-cited (the artefact wins over the name): 82 entries, two
+items only (`wireless_crafting_grid`, `creative_wireless_crafting_grid`),
+4 item models, 2 textures, 18 lang files, 1 shaped recipe — no tool,
+weapon or block family at any version.
+
+| Symbol | Verdict at 7ec3f5b | Evidence |
+|---|---|---|
+| `refinedstorage:quartz_enriched_iron` | present (parent) | parent `data/refinedstorage/horizon/item/quartz_enriched_iron.json`, lang `en_us.json:50`, recipe `:12`; in parent `.hmod` |
+| `refinedstorage:advanced_processor` | present (parent) | parent item declaration, lang `:30`, recipe `:3,:7`; in parent `.hmod` |
+| `#c:ender_pearls` | present (parent) | `data/c/tags/item/ender_pearls.json` = `minecraft:ender_pearl` |
+| `#refinedstorage:crafting_grids` | absent — `blocked(#refinedstorage:crafting_grids)` | 0 hits in parent `src/`/`data/`/`assets/`, parent `.hmod` entries and SDK 7ec3f5b `surface.json`; parent `tags/item/grids.json` is `[refinedstorage:grid]` (storage grid) only |
+| crafting-grid menu id | absent — `blocked(crafting-grid menu id)` | 0 `crafting_grid` hits in parent tree/`.hmod` and SDK surface; parent `notes.md:1263,2310` records the crafting/pattern grids as not ported and its autocrafting gate (`notes.md:4140-4199`) is `blocked(no-autocrafting-system)` |
+| `refinedstorage:network_bound` | absent — `blocked(network_bound)` | 0 hits in parent and SDK surface (also `network_bound_active` 0); SDK `hook:item_model_property` mechanism exists but no parent property/component binds it |
+| `item_energy_buffer` | exact string absent; SDK fingerprint present | 0 hits parent/SDK surface for the string; `capability:horizon:item_energy` present in SDK. Cannot rescue the blocked tag/menu/binding parts |
+
+**Result: audit-close, no version bump.** Recipe part
+`blocked(#refinedstorage:crafting_grids)`; behaviour part
+`blocked(crafting-grid menu id)` + `blocked(network_bound)`. The 0.2.1
+package is unchanged.
+
+Proof on the unchanged bytes (queue before: running=3 waiting=0 slots=5;
+compile steps forwarded first, `BUILD_LOCAL` unset):
+
+- `ports/tools/local-pipeline.sh refinedstorage_quartz_arsenal` →
+  `...-pipeline/20261215-111450/` OVERALL PASS: unit/clippy/fmt/build1/
+  build2/check/fits all PASS remote (exit 0), verify-sdk-package PASS,
+  slice-gate PASS, e2e-log-gate PASS. Rebuilt package byte-identical:
+  29,797 B, sha256 `8c5d33745d804d2caa399786caf907e92cb683590b39b5e225cb2c3acbb1d7ba`.
+- **GH acceptance leg (Tier G, first attempt per flipped policy):**
+  author repo `AdLf0208/refined_storage_quartz_arsenal` (registry source),
+  branch `test/github-actions-refinedstorage_quartz_arsenal` @ `33a5cd2`
+  carrying the exact 0.2.1 slice bytes (only `notes.md` synced newer than
+  the repo's published notes; workflow adapted from
+  `template-pipeline.yml`, `RUN_SELFTEST=true`, and `tools/e2e.sh`'s
+  hardcoded `/home/adlf` CLONE/PORT/RES paths repointed to `$PWD` on that
+  test branch only). Run **49510971287**: ladder ✓ 2m07s, e2e ✓ with the
+  **released launcher 0.2.110 native-build direct** (pin-built fallback
+  not needed), `Run tools/e2e.sh` ✓, inverted SELFTEST leg ✓. Parsed
+  lines mirrored in `../_shared/evidence/github-actions-probes/refinedstorage_quartz_arsenal/run-49510971287/`:
+  `PASS: both wireless grids register and give (1 per slot, 3 grids in 3 slots), a plausible absent sibling id is refused while a vanilla stick still gives` + `EXIT:0`;
+  `FAIL: SELFTEST: read singles=3 doubles=0 where the deliberately wrong assertion wanted one slot of 2` + `EXIT:1`.
+  That hosted PASS is this slice's e2e acceptance leg.
+- One forwarded local e2e attempt **before** the GH leg (exit 127,
+  absolute `/home/adlf` GAME/CTL env paths unresolved on the remote
+  runner; `nextslice-7ec3f5b/e2e-default.log`) was superseded by the GH
+  leg, not silently substituted: no local leased e2e was run afterwards,
+  because there is no vision claim (headless, no rendered frame, no
+  screenshot taken or claimed) and no hosted timing failure.
+- Publishable: **yes for the unchanged 0.2.1** (MIT rank 0, Update route);
+  this slice publishes nothing and bumps nothing.
+
+## Top-up at pin 7ec3f5b (0.2.2, 2026-12-17) — forced re-cut + behaviour re-gate
+
+Gate first (evidence `../_shared/evidence/refinedstorage_quartz_arsenal/topup-7ec3f5b/gate.log`), with the tail `## Next slice` quoted verbatim there before any edit. Re-run gates quoted: `licence-gate.py` exit 0 (MIT, dispatchable); `dispatch-gate.py` exit 0 (OURS on main — Update route); `precheck-mod.py` exit 3 (already ported, continuation only). Registry `main` head `c9e3ed72b3b4236e599c567f756c79a0b16604ff`; no open PR for this id; 0.2.2 is unused on `main` (its newest record is 0.2.1). Manifest re-measured 0.2.1 at `11cd4438…`; package 29,797 B `8c5d3374…`. No live session owns the port.
+
+### Per-symbol re-gate at parent `refinedstorage` 0.2.28
+
+| Symbol | Verdict at 7ec3f5b | Evidence |
+|---|---|---|
+| `refinedstorage:quartz_enriched_iron` | present (parent) | `ports/refinedstorage/data/refinedstorage/horizon/item/quartz_enriched_iron.json`, `assets/refinedstorage/items/quartz_enriched_iron.json`, recipe `quartz_enriched_iron.json:12` |
+| `refinedstorage:advanced_processor` | present (parent) | `data/refinedstorage/horizon/item/advanced_processor.json`, `assets/refinedstorage/items/advanced_processor.json` |
+| `#refinedstorage:crafting_grids` | **present now** (was the 2026-12-12/15 block) | `data/refinedstorage/tags/item/crafting_grids.json` = `["refinedstorage:crafting_grid"]`; `#c:ender_pearls` = `minecraft:ender_pearl` in `data/c/tags/item/ender_pearls.json` |
+| crafting-grid menu id reachable from an item | **absent — `blocked(crafting-grid menu id)`** | The parent ships the crafting grid **block** and its 9×6 chest menu (`support.rs:149-150` title/rows, `:2827-2839` `open_crafting_menu` → `host.open_menu(uuid, 6, "Crafting Grid", …)`), opened only by right-clicking the block. No item-reachable menu id and no parent code callable from this addon (each Horizon mod is its own injected crate — no cross-mod symbol table, ARCHITECTURE §3). |
+| `refinedstorage:network_bound` | **absent — `blocked(network_bound)`** | 0 hits in the parent `src/`/`data/`/`assets/`, 0 in the parent packaged `.hmod` text and 0 in the 7ec3f5b SDK. The parent's own binding is the private `refinedstorage:network_location` component (`support.rs:137`, `:763`, `:1259`), not exposed to this addon. |
+| `item_energy_buffer` | exact string absent; SDK fingerprint present | SDK `ITEM_ENERGY` = `horizon:item_energy` (`crates/horizon-mod-vocab/src/item/energy_capability.rs:42-43`). The parent registers its `GridBattery` only for its own `refinedstorage:wireless_grid` (`support.rs:419`, `:1367`). No parent path reaches this addon's item. |
+| key mapping `open_wireless_crafting_grid` | mechanism present, nothing to open | `KeyMappingsRegistrar` at `crates/horizon-mod-api/src/parts/key_mappings.rs:30`; with no crafting surface to open, a keybind would be inert, so none was added. |
+
+**Verdict: the behaviour slice stays `blocked(...)` per part.** The parent now ships the crafting grid item, its tag and its block menu, but there is still no item-reachable crafting surface and no `network_bound` property or parent-exposed network binding. No parent ids were scaffolded inside this port (an inert grid is not a result).
+
+### Forced re-cut to 7ec3f5b (0.2.2)
+
+The hosted package build at `11cd443` failed: `error: game build 11cd4438f756aa5ed1fb90802dfde0cf7a9e38be has no signed SDK (release sdk-11cd4438…): …/SHA256SUMS: status code 404` (run 50143966491, `package-build.log`). That pin is retired, and the campaign ruling is that all future slices build `7ec3f5b`, so the slice was re-cut rather than keeping an unbuildable package.
+
+- `repin-port.sh refinedstorage_quartz_arsenal --bump patch` dry-run: the only diff is `version = "0.2.1"` → `"0.2.2"` and `[native] horizon 11cd4438…` → `7ec3f5b46…`; mixins unchanged `e59da909…`. `--apply` exit 0; it staged `.horizon/sdk` at `7ec3f5b`.
+- Functional version pins moved with the bump (no behaviour, no glue change): `Cargo.toml` version, the `src/lib.rs` package test's expected manifest version, and `tools/check_content.py`'s manifest version pin. `src/runtime.rs` was not touched: `0aa2460a00ce93577c337b7e5b77ccdd96f7d92ccb97aadc9fd313284c5ee56d`, byte-identical on disk and packed (`verify-sdk-package.py`: runtime byte-identical).
+- Harness-only fixes, not packed into the package: `tools/e2e.sh` now prints the template's `(selftest, must fail)` marker on the SELFTEST line (the inverted leg was correct but the workflow's marker gate rejected it in run 50145933988), and `README.md` was rewritten for the current parent state and the hosted-only pipeline.
+
+### Hosted evidence (Tier G, branch `test/github-actions-refinedstorage_quartz_arsenal`)
+
+| Run | Route | Result |
+|---|---|---|
+| 50143966491 | `ROUTE_DECISION backend=groundbox kind=full runner_label=groundbox-2vcpu-ubuntu-2404` | ladder **failure**: package build at the retired 11cd443 pin, SDK 404 (the forced re-cut) |
+| 50145933988 | `ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04` | ladder success; default e2e **PASS + EXIT:0**; SELFTEST **FAIL + EXIT:1** but the e2e job red: the harness did not print the workflow's marker |
+| 50152876785 | `ROUTE_DECISION backend=groundbox kind=full runner_label=groundbox-2vcpu-ubuntu-2404` | **green**: ladder success, e2e PASS + EXIT:0, SELFTEST accepted EXIT:1; package 29,797 B `b14fb6e8…` |
+| 50155178448 | `ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04` | **final green** after the README sync to the branch: ladder success, e2e PASS + EXIT:0, SELFTEST FAIL + EXIT:1 accepted; package deployed |
+
+Mirrored logs: `../_shared/evidence/github-actions-probes/refinedstorage_quartz_arsenal/run-<id>/`. Final run's ladder: 13 unit tests passed, fmt `EXIT:0`, clippy `EXIT:0`; package built twice, `BUILD1_SHA256=BUILD2_SHA256`, `BUILD_CMP=identical`; check `EXIT:0`; fits `EXIT:0` (`7ec3f5b made for`). The e2e transcript (quoted from the mirrored log):
+
+```
+give refinedstorage_quartz_arsenal:wireless_crafting_grid -> inventory count 1
+give refinedstorage_quartz_arsenal:creative_wireless_crafting_grid -> inventory count 1
+three grids: total=3 slots-of-one=3 slots-of-two=0
+give refinedstorage_quartz_arsenal:quartz_pickaxe -> refused, inventory count 0
+minecraft:stick still gives in the same world
+PASS: both wireless grids register and give (1 per slot, 3 grids in 3 slots), a plausible absent sibling id is refused while a vanilla stick still gives
+EXIT:0
+```
+
+and the inverted SELFTEST leg:
+
+```
+SELFTEST: (selftest, must fail) reading the deliberately wrong stack shape (one slot of 2)
+FAIL: SELFTEST: read singles=3 doubles=0 where the deliberately wrong assertion wanted one slot of 2; the stack read-back is live (this exit 1 is the proof)
+EXIT:1
+```
+
+Package: `refinedstorage_quartz_arsenal.hmod` in the port root, **29,799 B**, SHA-256 `86f8f8d0d686b984d39cffda7b4f48c6efcdd208414a1c030bcc35efcbbf5a00`, 37 entries, no packed `Cargo.lock`; `cargo horizon-mod check` reads `0.2.2 (native-mod, format native-1/7ec3f5b46…/e59da909…, for 26.3)` `EXIT:0`, `fits` says `7ec3f5b made for` `EXIT:0`, and `verify-sdk-package.py` is 1/1 verified. Publishable: yes as an Update of the entry this campaign owns (MIT rank 0), subject to maintainer approval; nothing is published by this slice.
+
+### Coverage (parity rule) — this slice's families
+
+| family | state |
+|---|---|
+| both grid items register, give, stack-1 shape | **tested in game** (hosted 50155178448: counts 1/1, `/give 2` = 3 slots of one) |
+| an absent sibling id is refused while vanilla gives | **tested in game** (same run, differential) |
+| inverted SELFTEST stack-shape read-back | **tested in game** (FAIL + EXIT:1, accepted) |
+| right-click / crafting menu / network binding / FE buffer / keybind / model switch | **blocked(crafting-grid menu id), blocked(network_bound)** (re-gate above; no inert scaffold) |
+| the carried shaped recipe | **not provable here** — both tags now exist in the parent data, but the parent is a native package that cannot be dev-loaded into this game, so no co-load crafting run was possible; no crafting claim is made |
+
+Visual: headless (the e2e harness launches `--headless` and offers no `--offscreen` mode or `ctl screenshot` call), no frames, no visual claim
+
+CI: backend=github (ROUTE_DECISION backend=github kind=full runner_label=ubuntu-24.04); single backend for the final run: no other backend tried (earlier runs routed groundbox, tabled above)
+
 ## Next slice
 
 **Family:** the behaviour slice behind the parent surface (gap 3 line:
@@ -389,15 +581,22 @@ package, which has no in-game run.
 recorded `content`/`logic` tier's agent-port shape and does not exceed it:
 the data half already exists, so the slice adds only hooks and glue.
 
-**Gate before any code:** grep the parent port and the `11cd443` SDK for the
-exact surface this slice binds to: `refinedstorage:quartz_enriched_iron`,
+**Gate before any code (re-run at every new pin):** grep the parent port and
+the SDK for the exact surface this slice binds to: `refinedstorage:quartz_enriched_iron`,
 `refinedstorage:advanced_processor`, the `#refinedstorage:crafting_grids`
 tag membership, a crafting-grid menu/screen id, the
 `refinedstorage:network_bound` item property, and `item_energy_buffer`.
-If any name is missing, stop with `blocked(<symbol>)` naming it: a stopped
-report is the complete result, an inert grid is not. This gate check is
-also what would close gaps 1 and 2 (the recipe's tags and parent items)
-instead of re-recording them.
+At `11cd443` (2026-12-12 gate above) the two items are present and the SDK
+item-energy fingerprint exists, but the tag, the menu id and `network_bound`
+are absent, so the slice stopped `blocked(...)` per part with no bump.
+(2026-12-17 top-up above: the parent now ships the tag and a crafting-grid
+block menu; `network_bound` and an item-reachable menu id are still absent,
+so the verdict is unchanged.) If
+any name is still missing, stop the same way: a stopped report is the
+complete result, an inert grid is not. Re-check first when the parent ships
+its crafting grid (`refinedstorage:crafting_grid` item, the
+`#refinedstorage:crafting_grids` tag with that item as member, its menu id
+and its binding property).
 
 **In-game assertion that would prove it** (once the gate passes): on the
 launcher-built game, `ctl give
@@ -452,7 +651,7 @@ The retired 0.1.0 tree (`mixins/`, `content/`, `.hnmod`, `compatibility.json`,
 - **`ctl inventory` has no `slots` key** (`hotbar` + `main` + `armor` +
   `offhand` + `counts`); `slots` belongs to `ctl screen` with the inventory open.
 
-Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices
+Skills: superpowers/using-superpowers, writing-plans, test-driven-development, systematic-debugging, verification-before-completion; BeautifulRust/rust-best-practices, rust-review
 
 ## Verification (0.2.0 — the SDK package)
 
