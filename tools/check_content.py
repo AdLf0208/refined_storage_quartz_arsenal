@@ -145,10 +145,10 @@ def main() -> int:
         for code, keys in key_sets.items():
             failures.check(keys == reference, f"lang/{code}.json: key set differs from en_us")
 
-    # The manifest declares the carried mod. `version` is the port's own (0.2.1,
-    # the 11cd443 recut); 1.0.8 is the upstream jar's and lives in src/runtime.rs.
+    # The manifest declares the carried mod. `version` is the port's own (0.2.2,
+    # the 7ec3f5b recut); 1.0.8 is the upstream jar's and lives in src/runtime.rs.
     manifest = (content / "horizon-mod.toml").read_text()
-    for line in ('api = "0.2"', 'side = "both"', f'id = "{NS}"', 'version = "0.2.1"'):
+    for line in ('api = "0.2"', 'side = "both"', f'id = "{NS}"', 'version = "0.2.2"'):
         failures.check(line in manifest, f"horizon-mod.toml: missing {line}")
 
     for message in failures:

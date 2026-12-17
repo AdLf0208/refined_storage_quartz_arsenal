@@ -35,8 +35,8 @@
 # `EXIT:<status>` from the cleanup trap as its last line.
 set -euo pipefail
 
-CLONE=/home/adlf/Desktop/all_the_mods_10_rust_rewrite
-PORT=$CLONE/ports/refinedstorage_quartz_arsenal
+CLONE=${CLONE:-$PWD}
+PORT=${PORT:-$CLONE}
 CTL=${CTL:-}
 GAME=${GAME:-}
 CONTROL_GAME=${CONTROL_GAME:-}
@@ -154,7 +154,7 @@ singles=$(slots_of_count "$GRID" 1)
 doubles=$(slots_of_count "$GRID" 2)
 echo "three grids: total=$total slots-of-one=$singles slots-of-two=$doubles"
 if [ "$SELFTEST" = 1 ]; then
-    echo "SELFTEST: reading the deliberately wrong stack shape (one slot of 2)"
+    echo "SELFTEST: (selftest, must fail) reading the deliberately wrong stack shape (one slot of 2)"
     if [ "$doubles" = 1 ]; then
         fail "SELFTEST: the deliberately wrong 'one slot of 2' assertion passed; the inventory read-back is vacuous"
     fi
